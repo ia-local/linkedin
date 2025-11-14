@@ -1,23 +1,30 @@
 openapi: 3.0.0
 info:
-  title: Blog AGI API
-  description: API pour la génération de contenu et d'images de blog.
+  title: AGI LinkedIn Content Factory API
+  description: API pour l'automatisation de la création, l'archivage et la gestion de contenu optimisé (Articles, Images, Vidéos) pour LinkedIn.
   version: 1.0.0
 servers:
   - url: http://localhost:5007
     description: Serveur de développement local
+tags:
+  - name: Génération
+    description: Endpoints pour la création de contenu par l'IA (Titre, Texte, Média).
+  - name: Gestion
+    description: Endpoints pour la sauvegarde et l'archivage des articles.
+
 paths:
   /title:
     get:
-      summary: Génère un titre de blog.
-      description: Génère un titre de blog accrocheur et instructif de moins de 10 mots sur une thématique donnée.
+      tags:
+        - Génération
+      summary: Génère un titre de blog percutant.
       parameters:
         - name: topic
           in: query
           required: true
-          description: Thématique pour la génération du titre.
           schema:
             type: string
+          description: Thème ou prompt principal pour la génération du titre.
       responses:
         '200':
           description: Titre généré avec succès.
@@ -25,26 +32,25 @@ paths:
             text/plain:
               schema:
                 type: string
-                example: "AGI : L'Astronomie Révolutionnée"
+                example: "AGI : L'outil ultime pour le CV numérique 💡"
         '400':
           description: Paramètre 'topic' manquant.
-        '500':
-          description: Erreur interne du serveur lors de la génération.
-
+  
   /content:
     get:
-      summary: Génère un article de blog.
-      description: Rédige un article de blog complet au format HTML sur une thématique.
+      tags:
+        - Génération
+      summary: Génère le corps de l'article au format HTML.
       parameters:
         - name: topic
           in: query
           required: true
-          description: Thématique pour la rédaction de l'article.
           schema:
             type: string
+          description: Thème ou prompt principal pour la génération du contenu.
       responses:
         '200':
-          description: Article généré avec succès.
+          description: Contenu HTML de l'article généré.
           content:
             text/html:
               schema:
@@ -52,23 +58,22 @@ paths:
                 example: "<ul><li>...</li></ul>"
         '400':
           description: Paramètre 'topic' manquant.
-        '500':
-          description: Erreur interne du serveur lors de la génération.
 
   /image:
     get:
-      summary: Génère une image de blog.
-      description: Crée une image illustrant la thématique donnée.
+      tags:
+        - Génération
+      summary: Génère une image visuelle et retourne le contenu en Base64.
       parameters:
         - name: topic
           in: query
           required: true
-          description: Thématique pour la génération de l'image.
           schema:
             type: string
+          description: Thème utilisé pour générer le prompt de l'image.
       responses:
         '200':
-          description: Image générée avec succès, renvoyée en base64.
+          description: Image générée avec succès.
           content:
             application/json:
               schema:
@@ -76,16 +81,52 @@ paths:
                 properties:
                   image:
                     type: string
-                    example: "iVBORw0KGgoAAA..."
+                    format: base64
+                    description: Contenu de l'image au format Base64 (webp).
         '400':
           description: Paramètre 'topic' manquant.
         '500':
-          description: Erreur interne du serveur lors de la génération.
-          
+          description: Erreur lors de la génération de l'image.
+
+  /generate_video:
+    get:
+      tags:
+        - Génération
+      summary: Lance la génération d'une vidéo asynchrone (VEO) et attend le résultat.
+      description: ATTENTION : Cet endpoint est bloquant et peut prendre plusieurs minutes. La vidéo est sauvegardée dans le dossier 'generated_assets'.
+      parameters:
+        - name: topic
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Thème ou prompt pour générer la vidéo (via Groq pour le prompt, puis Gemini/Veo).
+      responses:
+        '200':
+          description: Vidéo générée et sauvegardée sur le disque.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  log:
+                    type: string
+                    description: Résumé des étapes de génération et de téléchargement.
+                  filename:
+                    type: string
+                    description: Nom(s) du fichier vidéo sauvegardé(s) dans /generated_assets.
+        '400':
+          description: Paramètre 'topic' manquant.
+        '500':
+          description: Échec de la génération vidéo ou timeout.
+
   /save:
     post:
-      summary: Enregistre un article de blog.
-      description: Sauvegarde le titre, le contenu HTML et l'image en WebP dans le dossier de sortie.
+      tags:
+        - Gestion
+      summary: Enregistre le titre, le contenu et le média (image ou vidéo) dans le répertoire /output.
       requestBody:
         required: true
         content:
@@ -95,29 +136,29 @@ paths:
               properties:
                 title:
                   type: string
-                  description: Le titre de l'article.
                 topic:
                   type: string
-                  description: La thématique de l'article.
+                  description: Le sujet ou le prompt utilisé pour nommer le fichier.
                 imageData:
                   type: string
-                  description: Les données de l'image en base64.
+                  description: Base64 de l'image WEBP, ou la chaîne 'NO_IMAGE' si un média vidéo est utilisé.
                 content:
                   type: string
                   description: Le contenu HTML de l'article.
       responses:
         '200':
-          description: Contenu enregistré avec succès.
+          description: Contenu enregistré avec succès (Fichiers .md et .webp créés).
         '500':
-          description: Erreur interne du serveur lors de l'enregistrement.
-          
+          description: Erreur lors de l'enregistrement des fichiers.
+
   /blog:
     get:
-      summary: Récupère tous les articles de blog.
-      description: Renvoie la liste de tous les articles enregistrés (titre, image, contenu) sous forme de tableau JSON.
+      tags:
+        - Gestion
+      summary: Récupère la liste des articles archivés dans /output (Journal Quotidien).
       responses:
         '200':
-          description: Articles récupérés avec succès.
+          description: Liste des articles archivés.
           content:
             application/json:
               schema:
@@ -129,9 +170,42 @@ paths:
                       type: string
                     image:
                       type: string
+                      format: url
+                      nullable: true
+                      description: URL de l'image, ou null si c'est une vidéo.
                     content:
                       type: string
-                    topic:
+                    published:
+                      type: boolean
+                      description: État de publication (via présence du fichier .pub).
+                    mediaType:
                       type: string
+                      enum: [image, video]
+                      description: Indique si l'article est associé à une image ou une vidéo.
         '500':
-          description: Erreur interne du serveur lors de la lecture des articles.
+          description: Erreur lors de la lecture du répertoire d'archive.
+
+  /publish_status:
+    post:
+      tags:
+        - Gestion
+      summary: Met à jour le statut de publication d'un article archivé.
+      description: Crée ou supprime le fichier de statut (.pub) pour marquer l'article comme "Publié".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filename:
+                  type: string
+                  description: Nom de base du fichier (e.g., AGI_topic_timestamp).
+                published:
+                  type: boolean
+                  description: 'true'
+      responses:
+        '200':
+          description: Statut de publication mis à jour avec succès.
+        '500':
+          description: Erreur serveur lors de la gestion du fichier de statut.
