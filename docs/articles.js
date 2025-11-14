@@ -1,112 +1,105 @@
-document.addEventListener('DOMContentLoaded', () => {
-    const mainContent = document.getElementById('main-content');
-    const titleElement = document.getElementById('article-title');
-    const imageContainer = document.getElementById('imageTopic');
-    const resultatsTopic = document.getElementById('resultatsTopic');
-    const controls = document.querySelector('.controls');
+document.addEventListener('DOMContentLoaded', async () => {
+    const API_BASE = '';
+    const container = document.getElementById('blog-posts-container');
+    const modal = document.getElementById('article-modal');
+    const closeBtn = document.querySelector('.close-btn');
+    const btnPublish = document.getElementById('btn-publish-linkedin');
+    const publicationOutput = document.getElementById('publication-output');
+    const postClipboard = document.getElementById('post-clipboard');
 
-    // Génération du contenu textuel (article)
-    const generateContent = async (topic) => {
-        resultatsTopic.innerHTML = 'Chargement de l\'article...';
+    // --- Fonction de Publication (Copier/Coller) ---
+    const publishArticle = async (post) => {
+        // 1. Formater le contenu pour LinkedIn (nettoyage HTML simple)
+        const formattedContent = `${post.title.trim()}\n\n${post.content.replace(/<\/?(ul|li|p|h[1-6]|div)>/g, '\n').trim()}`;
+        
+        postClipboard.textContent = formattedContent;
+        publicationOutput.style.display = 'block';
+        btnPublish.textContent = 'Déjà Publié (Copier à nouveau)';
+        
+        // 2. Mettre à jour le statut sur le serveur (pour le journal quotidien)
         try {
-            const response = await fetch(`/content?topic=${topic}`);
+            const response = await fetch(`${API_BASE}/publish_status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                // Nous utilisons le nom de fichier complet comme identifiant
+                body: JSON.stringify({ filename: post.filename, published: true }), 
+            });
             if (!response.ok) {
-                const error = await response.text();
-                throw new Error(error);
+                console.error("Échec de la mise à jour du statut de publication.");
             }
-            const content = await response.text();
-            resultatsTopic.innerHTML = content;
         } catch (error) {
-            console.error('Erreur lors de la génération du contenu :', error);
-            resultatsTopic.innerHTML = `Une erreur est survenue lors de la génération de l'article : ${error.message}`;
+            console.error('Erreur réseau lors de la mise à jour du statut :', error);
         }
     };
+    
+    // --- Chargement des Articles ---
+    try {
+        container.innerHTML = 'Chargement des articles...';
+        const response = await fetch(`${API_BASE}/blog`);
+        if (!response.ok) throw new Error('Erreur de chargement des articles.');
+        
+        // Le serveur doit retourner un tableau d'objets (post)
+        const posts = await response.json(); 
 
-    // Génération de l'image
-    const generateImage = async (topic) => {
-        imageContainer.innerHTML = 'Chargement de l\'image...';
-        try {
-            const response = await fetch(`/image?topic=${topic}`);
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error);
-            }
-            const imageData = await response.json();
-            const imageElement = document.createElement('img');
-            imageElement.src = `data:image/webp;base64,${imageData.image}`;
-            imageElement.alt = `Image illustrant le thème ${topic}`;
-            imageContainer.innerHTML = '';
-            imageContainer.appendChild(imageElement);
-        } catch (error) {
-            console.error('Erreur lors de la génération de l\'image :', error);
-            imageContainer.innerHTML = `Une erreur est survenue : ${error.message}`;
+        container.innerHTML = ''; // Efface le message de chargement
+
+        if (posts.length === 0) {
+            container.innerHTML = '<p>Aucun article n\'a encore été enregistré.</p>';
+            return;
         }
-    };
 
-    // Génération du titre
-    const generateTitle = async (topic) => {
-        titleElement.innerHTML = 'Chargement du titre...';
-        try {
-            const response = await fetch(`/title?topic=${topic}`);
-            if (!response.ok) {
-                const error = await response.text();
-                throw new Error(error);
-            }
-            const title = await response.text();
-            titleElement.innerHTML = title;
-        } catch (error) {
-            console.error('Erreur lors de la génération du titre :', error);
-            titleElement.innerHTML = `Erreur de titre : ${error.message}`;
-        }
-    };
+        posts.forEach(post => {
+            const card = document.createElement('article');
+            card.className = 'blog-card';
 
-    // Gestionnaire de clic pour les liens du menu
-    document.querySelectorAll('.side-menu nav a').forEach(link => {
-        link.addEventListener('click', async (event) => {
-            event.preventDefault();
-            const topic = link.dataset.topic;
+            const title = document.createElement('h3');
+            title.textContent = post.title;
 
-            // Afficher le menu de contrôle
-            controls.classList.remove('hidden');
+            const image = document.createElement('img');
+            image.alt = post.title;
+            image.src = post.image;
+            
+            // Ajout du statut de publication pour le journal quotidien
+            const statusIndicator = document.createElement('p');
+            statusIndicator.className = 'status-indicator';
+            // Supposons que 'post.published' est fourni par le serveur
+            statusIndicator.textContent = post.published ? '✅ Publié' : '📝 Brouillon'; 
+            statusIndicator.style.color = post.published ? 'green' : 'orange';
 
-            // Générer tout le contenu
-            await generateTitle(topic);
-            await generateImage(topic);
-            await generateContent(topic);
+            card.appendChild(title);
+            card.appendChild(image);
+            card.appendChild(statusIndicator);
 
-            // Mettre à jour les gestionnaires de clic pour la nouvelle thématique
-            document.querySelector('.regenerate-title').onclick = () => generateTitle(topic);
-            document.querySelector('.regenerate-image').onclick = () => generateImage(topic);
-            document.querySelector('.regenerate-content').onclick = () => generateContent(topic);
-            document.querySelector('.save-content').onclick = async () => {
-                const imageElement = imageContainer.querySelector('img');
-                const content = resultatsTopic.innerHTML;
-                const title = titleElement.textContent;
+            // Gérer l'ouverture de la modale au clic
+            card.addEventListener('click', () => {
+                document.getElementById('modal-image').src = post.image;
+                document.getElementById('modal-title').textContent = post.title;
+                document.getElementById('modal-article-content').innerHTML = post.content;
+                
+                // Réinitialiser la section publication
+                publicationOutput.style.display = 'none';
+                btnPublish.textContent = 'Publier sur LinkedIn';
+                btnPublish.onclick = () => publishArticle(post); // Attacher l'action
+                
+                modal.style.display = 'block';
+            });
 
-                if (imageElement && content && title) {
-                    const imageData = imageElement.src.split(',')[1];
-                    try {
-                        const response = await fetch('/save', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                            },
-                            body: JSON.stringify({ title, topic, imageData, content }),
-                        });
-                        if (response.ok) {
-                            alert('Contenu enregistré avec succès !');
-                        } else {
-                            const errorText = await response.text();
-                            alert(`Erreur lors de l'enregistrement : ${errorText}`);
-                        }
-                    } catch (error) {
-                        console.error('Erreur :', error);
-                        alert('Erreur lors de l\'enregistrement du contenu.');
-                    }
-                } else {
-                    alert('Titre, image ou contenu manquant.');
-                }
-            };
+            container.appendChild(card);
         });
+
+    } catch (error) {
+        console.error('Erreur :', error);
+        container.innerHTML = `<p>Impossible de charger les articles : ${error.message}</p>`;
+    }
+    
+    // Gérer la fermeture de la modale
+    closeBtn.addEventListener('click', () => {
+        modal.style.display = 'none';
+    });
+    
+    window.addEventListener('click', (event) => {
+        if (event.target === modal) {
+            modal.style.display = 'none';
+        }
     });
 });
